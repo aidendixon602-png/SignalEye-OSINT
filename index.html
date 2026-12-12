@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>SignalEye - Global OSINT Command Center</title>
+    <!-- MapLibre GL for High Performance 3D Globe View -->
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <style>
+        * { box-sizing: border-box; }
+        body, html { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #030712; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color: #f3f4f6; }
+        #app { display: flex; height: 100vh; width: 100vw; }
+
+        /* Left Command Sidebar */
+        #sidebar { width: 440px; background: #0b0f19; border-right: 1px solid #1f2937; z-index: 1000; display: flex; flex-direction: column; }
+        header { padding: 15px; background: #030712; border-bottom: 1px solid #1f2937; display: flex; align-items: center; justify-content: space-between; }
+        header img { height: 35px; }
+
+        /* Tabs */
+        .tabs { display: flex; background: #111827; border-bottom: 1px solid #1f2937; }
+        .tab { flex: 1; padding: 10px; text-align: center; cursor: pointer; font-size: 0.75rem; color: #9ca3af; border-bottom: 2px solid transparent; font-weight: 600; text-transform: uppercase; }
+        .tab.active { color: #22c55e; border-bottom-color: #22c55e; background: #0b0f19; }
+        .tab-content { flex: 1; overflow-y: auto; padding: 15px; display: none; background: #0b0f19; }
+        .tab-content.active { display: block; }
+
+        /* Cards */
+        .card { background: #111827; padding: 12px; border-radius: 6px; margin-bottom: 12px; border-left: 4px solid #22c55e; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        .controls { display: flex; gap: 8px; margin-top: 8px; }
+        button { background: #1f2937; color: #e5e7eb; border: 1px solid #374151; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.75rem; font-weight: 600; }
+        button:hover { background: #374151; color: #22c55e; }
+
+        /* Map Container */
+        #map-container { flex: 1; height: 100vh; position: relative; }
+        #map { width: 100%; height: 100%; background: #030712; }
+
+        /* Tactical Marker Styling with Visible Name Labels */
+        .tactical-marker {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            transform: translate(-10px, -10px);
+        }
+        .marker-dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            border: 2px solid #ffffff;
+            flex-shrink: 0;
+            box-shadow: 0 0 12px currentColor;
+        }
+        .marker-tag {
+            background: rgba(11, 15, 25, 0.85);
+            color: #ffffff;
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 4px;
+            white-space: nowrap;
+            letter-spacing: 0.5px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.6);
+            backdrop-filter: blur(4px);
+            pointer-events: none;
+        }
+
+        /* Osiris Layer Control Panel */
+        .layer-panel { position: absolute; top: 15px; right: 15px; z-index: 1000; background: rgba(11, 15, 25, 0.9); border: 1px solid #1f2937; border-radius: 8px; padding: 12px; width: 240px; backdrop-filter: blur(8px); }
+        .layer-panel h4 { margin: 0 0 10px 0; font-size: 0.8rem; color: #22c55e; text-transform: uppercase; letter-spacing: 1px; }
+        .layer-item { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 0.78rem; color: #d1d5db; }
+        .switch { position: relative; display: inline-block; width: 32px; height: 16px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #374151; transition: .3s; border-radius: 16px; }
+        .slider:before { position: absolute; content: ""; height: 10px; width: 10px; left: 3px; bottom: 3px; background-color: white; transition: .3s; border-radius: 50%; }
+        input:checked + .slider { background-color: #22c55e; }
+        input:checked + .slider:before { transform: translateX(16px); }
+
+        /* Live News Ticker */
+        .news-ticker { position: absolute; bottom: 0; left: 440px; right: 0; height: 35px; background: rgba(3, 7, 18, 0.95); border-top: 1px solid #1f2937; display: flex; align-items: center; padding: 0 15px; z-index: 1000; font-size: 0.8rem; }
+        .ticker-title { color: #ef4444; font-weight: bold; margin-right: 10px; display: flex; align-items: center; gap: 5px; }
+        .ticker-content { color: #d1d5db; }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- Sidebar -->
+        <div id="sidebar">
+            <header>
+                <img src="logo.svg" alt="SignalEye Logo">
+                <span style="font-size: 0.7rem; background: #22c55e22; color: #22c55e; border: 1px solid #22c55e44; padding: 2px 6px; border-radius: 4px;">OSINT v4.0</span>
+            </header>
+
+            <div class="tabs">
+                <div class="tab active" onclick="switchTab('signals')">Units / GPS</div>
+                <div class="tab" onclick="switchTab('ems')">EMS / Police</div>
+                <div class="tab" onclick="switchTab('incidents')">Incidents</div>
+                <div class="tab" onclick="switchTab('cams')">CCTV Feeds</div>
+            </div>
+
+            <div id="tab-signals" class="tab-content active"></div>
+            <div id="tab-ems" class="tab-content"></div>
+            <div id="tab-incidents" class="tab-content">
+                <div class="card" style="border-left-color: #ef4444;">
+                    <div style="font-weight: bold; color: #ef4444;">🚨 Seismic Alert: M5.4 Earthquake</div>
+                    <div style="font-size: 0.78rem; color: #9ca3af; margin-top: 4px;">Pacific Northwest | Depth: 10km</div>
+                    <div class="controls"><button onclick="map.flyTo({center: [-125.5, 48.2], zoom: 6})">Track Epicenter</button></div>
+                </div>
+            </div>
+            <div id="tab-cams" class="tab-content"></div>
+        </div>
+
+        <!-- 3D Globe Map -->
+        <div id="map-container">
+            <div id="map"></div>
+
+            <div class="layer-panel">
+                <h4>Osiris Intel Layers</h4>
+                <div class="layer-item">Map Labels / Names <label class="switch"><input type="checkbox" id="toggle-labels" checked onchange="toggleLabels()"><span class="slider"></span></label></div>
+                <div class="layer-item">Maritime (AIS) <label class="switch"><input type="checkbox" checked><span class="slider"></span></label></div>
+                <div class="layer-item">Satellites <label class="switch"><input type="checkbox" checked><span class="slider"></span></label></div>
+                <div class="layer-item">CCTV / Public Cams <label class="switch"><input type="checkbox" checked><span class="slider"></span></label></div>
+                <div class="layer-item">Global Incidents <label class="switch"><input type="checkbox" checked><span class="slider"></span></label></div>
+                <div class="layer-item">GPS Unit Tracking <label class="switch"><input type="checkbox" checked><span class="slider"></span></label></div>
+            </div>
+
+            <div class="news-ticker">
+                <div class="ticker-title">LIVE OSINT:</div>
+                <div class="ticker-content" id="ticker">Tracking active police, EMS, and satellite telemetry via public OSINT APIs...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const map = new maplibregl.Map({
+            container: 'map',
+            style: {
+                version: 8,
+                sources: {
+                    'satellite': {
+                        type: 'raster',
+                        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+                        tileSize: 256
+                    },
+                    'map-labels': {
+                        type: 'raster',
+                        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],
+                        tileSize: 256
+                    }
+                },
+                layers: [
+                    { id: 'sat', type: 'raster', source: 'satellite' },
+                    { id: 'labels', type: 'raster', source: 'map-labels' }
+                ]
+            },
+            center: [-77.0364, 38.8951],
+            zoom: 4,
+            projection: 'globe'
+        });
+
+        function toggleLabels() {
+            const isChecked = document.getElementById('toggle-labels').checked;
+            map.setLayoutProperty('labels', 'visibility', isChecked ? 'visible' : 'none');
+        }
+
+        const markers = {};
+
+        function switchTab(name) {
+            document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', ['signals', 'ems', 'incidents', 'cams'][i] === name));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('active', c.id === 'tab-' + name));
+        }
+
+        async function pollOSINTData() {
+            try {
+                const res = await fetch('/api/data');
+                const entities = await res.json();
+
+                entities.forEach(ent => {
+                    let hex = '#22c55e';
+                    let icon = '📡';
+                    if (ent.type === 'ems') { hex = '#ef4444'; icon = '🚨'; }
+                    if (ent.type === 'cctv') { hex = '#3b82f6'; icon = '📹'; }
+                    if (ent.type === 'satellites') { hex = '#a855f7'; icon = '🛰️'; }
+
+                    if (markers[ent.id]) {
+                        markers[ent.id].setLngLat([ent.lng, ent.lat]);
+                        const tag = markers[ent.id].getElement().querySelector('.marker-tag');
+                        if (tag) tag.innerText = `${icon} ${ent.name}`;
+                    } else {
+                        // Create Tactical Callout Marker with Name Label
+                        const el = document.createElement('div');
+                        el.className = 'tactical-marker';
+                        el.innerHTML = `
+                            <div class="marker-dot" style="background-color: ${hex}; color: ${hex};"></div>
+                            <div class="marker-tag" style="border: 1px solid ${hex};">${icon} ${ent.name}</div>
+                        `;
+
+                        const m = new maplibregl.Marker({element: el})
+                            .setLngLat([ent.lng, ent.lat])
+                            .setPopup(new maplibregl.Popup().setHTML(`<b>${icon} ${ent.name}</b><br>Type: ${ent.type}<br>Coordinates: ${ent.lat.toFixed(4)}, ${ent.lng.toFixed(4)}`))
+                            .addTo(map);
+
+                        markers[ent.id] = m;
+
+                        // Add card to sidebar
+                        const card = document.createElement('div');
+                        card.className = 'card';
+                        card.style.borderLeftColor = hex;
+                        card.innerHTML = `
+                            <div style="font-weight:bold; color:${hex};">${icon} ${ent.name}</div>
+                            <div style="font-size:0.75rem; color:#9ca3af; margin-top:4px;">Lat: ${ent.lat.toFixed(4)}, Lng: ${ent.lng.toFixed(4)} | Status: Active</div>
+                            <div class="controls"><button onclick="map.flyTo({center: [${ent.lng}, ${ent.lat}], zoom: 15})">Track Live GPS</button></div>
+                        `;
+
+                        if (ent.type === 'ems') document.getElementById('tab-ems').prepend(card);
+                        else if (ent.type === 'cctv') document.getElementById('tab-cams').prepend(card);
+                        else document.getElementById('tab-signals').prepend(card);
+                    }
+                });
+            } catch(e) {}
+        }
+
+        setInterval(pollOSINTData, 2000);
+    </script>
+</body>
+</html>
