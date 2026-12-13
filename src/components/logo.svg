@@ -1,0 +1,18 @@
+<svg width="200" height="60" viewBox="0 0 200 60" xmlns="http://www.w3.org/2000/svg">
+    <!-- Stylized Eye / Signal Icon -->
+    <path d="M30 15C15 15 5 30 5 30C5 30 15 45 30 45C45 45 55 30 55 30C55 30 45 15 30 15Z" fill="none" stroke="#22c55e" stroke-width="2.5" />
+    <circle cx="30" cy="30" r="8" fill="#22c55e" />
+    <!-- Signal Waves -->
+    <path d="M30 10C45 10 58 20 60 30" fill="none" stroke="#22c55e" stroke-width="1.5" stroke-linecap="round" opacity="0.6">
+        <animate attributeName="opacity" values="0.2;1;0.2" dur="2s" repeatCount="indefinite" />
+    </path>
+    <path d="M30 5C52 5 68 18 70 30" fill="none" stroke="#22c55e" stroke-width="1" stroke-linecap="round" opacity="0.4">
+        <animate attributeName="opacity" values="0.1;0.8;0.1" dur="2.5s" repeatCount="indefinite" />
+    </path>
+
+    <!-- Text -->
+    <text x="75" y="38" font-family="Arial Black, sans-serif" font-size="24" fill="#ffffff" style="letter-spacing: 1px;">SIGNAL<tspan fill="#22c55e">EYE</tspan></text>
+
+    <!-- Tech lines -->
+    <line x1="75" y1="45" x2="190" y2="45" stroke="#22c55e" stroke-width="1" opacity="0.5" />
+</svg>
